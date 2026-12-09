@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +26,9 @@ import com.example.siagabumi.R
 fun ErrorView(
     message: String,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -50,6 +53,12 @@ fun ErrorView(
         Spacer(modifier = Modifier.height(20.dp))
         Button(onClick = onRetry) {
             Text(stringResource(R.string.retry))
+        }
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(onClick = onSecondaryAction) {
+                Text(secondaryActionLabel)
+            }
         }
     }
 }

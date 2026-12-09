@@ -10,9 +10,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,7 +22,13 @@ class WilayahRepositoryImpl @Inject constructor(
     private val wilayahDao: WilayahDao
 ) : WilayahRepository {
 
+    private val seedMutex = Mutex()
+
     companion object {
+        private const val SEED_PREFS_NAME = "siagabumi_wilayah_seed_prefs"
+        private const val KEY_SEED_VERSION = "seed_version"
+        private const val CURRENT_SEED_VERSION = 2
+
         val DEFAULT_WILAYAH = Wilayah(
             kode = "31.71.03.1001",
             nama = "Kemayoran",
@@ -37,9 +43,8 @@ class WilayahRepositoryImpl @Inject constructor(
             WilayahEntity("31.71.03", "Kemayoran", 3, "31.71", "Kemayoran, Kota Adm. Jakarta Pusat, DKI Jakarta"),
             WilayahEntity("31.71.03.1001", "Kemayoran", 4, "31.71.03", "Kemayoran, Kemayoran, Kota Adm. Jakarta Pusat, DKI Jakarta"),
 
-            WilayahEntity("31.73", "Kota Adm. Jakarta Selatan", 2, "31", "Kota Adm. Jakarta Selatan, DKI Jakarta"),
-            WilayahEntity("31.73.04", "Menteng", 3, "31.73", "Menteng, Kota Adm. Jakarta Selatan, DKI Jakarta"),
-            WilayahEntity("31.73.04.1001", "Menteng", 4, "31.73.04", "Menteng, Menteng, Kota Adm. Jakarta Selatan, DKI Jakarta"),
+            WilayahEntity("31.71.06", "Menteng", 3, "31.71", "Menteng, Kota Adm. Jakarta Pusat, DKI Jakarta"),
+            WilayahEntity("31.71.06.1001", "Menteng", 4, "31.71.06", "Menteng, Menteng, Kota Adm. Jakarta Pusat, DKI Jakarta"),
 
             WilayahEntity("32", "Jawa Barat", 1, null, "Jawa Barat"),
             WilayahEntity("32.73", "Kota Bandung", 2, "32", "Kota Bandung, Jawa Barat"),
@@ -157,96 +162,106 @@ class WilayahRepositoryImpl @Inject constructor(
 
     override suspend fun ensureWilayahDataSeeded(onProgress: ((Float) -> Unit)?) {
         withContext(Dispatchers.IO) {
-            val count = wilayahDao.countWilayah()
-            // If already seeded with the rich dataset (100+ entities), skip
-            if (count >= 100) {
-                onProgress?.invoke(1f)
-                return@withContext
-            }
+            seedMutex.withLock {
+                val seedPrefs = context.getSharedPreferences(SEED_PREFS_NAME, Context.MODE_PRIVATE)
+                val currentVersion = seedPrefs.getInt(KEY_SEED_VERSION, 0)
+                val count = wilayahDao.countWilayah()
 
-            try {
-                val inputStream = context.assets.open("wilayah.csv")
-                val reader = BufferedReader(InputStreamReader(inputStream))
-                val rawLines = reader.readLines()
-                reader.close()
-
-                val codeToName = mutableMapOf<String, String>()
-                val parsedRaw = mutableListOf<Pair<String, String>>()
-
-                for (line in rawLines) {
-                    val trimmed = line.trim()
-                    if (trimmed.isEmpty() || trimmed.startsWith("kode", ignoreCase = true)) continue
-                    val parts = trimmed.split(",")
-                    if (parts.size >= 2) {
-                        val kode = parts[0].trim()
-                        val nama = parts.subList(1, parts.size).joinToString(",").trim()
-                        if (kode.isNotEmpty() && nama.isNotEmpty()) {
-                            parsedRaw.add(kode to nama)
-                            codeToName[kode] = nama
-                        }
-                    }
+                // Skip only if current seed version is already loaded with full dataset
+                if (currentVersion >= CURRENT_SEED_VERSION && count >= 1000) {
+                    onProgress?.invoke(1f)
+                    return@withLock
                 }
 
-                val total = parsedRaw.size
-                val entities = mutableListOf<WilayahEntity>()
+                try {
+                    val codeToName = HashMap<String, String>(100000)
+                    val parsedRaw = ArrayList<Pair<String, String>>(100000)
 
-                for ((index, item) in parsedRaw.withIndex()) {
-                    val (kode, nama) = item
-                    val level = kode.count { it == '.' } + 1
-                    val parentKode = if (kode.contains('.')) kode.substringBeforeLast('.') else null
-
-                    val namaLengkap = when (level) {
-                        4 -> {
-                            val kecKode = kode.substringBeforeLast('.')
-                            val kabKode = if (kecKode.contains('.')) kecKode.substringBeforeLast('.') else ""
-                            val provKode = if (kabKode.contains('.')) kabKode.substringBeforeLast('.') else kabKode
-                            val kec = codeToName[kecKode].orEmpty()
-                            val kab = codeToName[kabKode].orEmpty()
-                            val prov = codeToName[provKode].orEmpty()
-                            listOf(nama, kec, kab, prov).filter { it.isNotEmpty() }.joinToString(", ")
+                    context.assets.open("wilayah.csv").bufferedReader().useLines { lines ->
+                        lines.forEach { rawLine ->
+                            val trimmed = rawLine.trim()
+                            if (trimmed.isEmpty() || trimmed.startsWith("kode", ignoreCase = true)) return@forEach
+                            val commaIdx = trimmed.indexOf(',')
+                            if (commaIdx > 0 && commaIdx < trimmed.length - 1) {
+                                val kode = trimmed.substring(0, commaIdx).trim()
+                                val nama = trimmed.substring(commaIdx + 1).trim()
+                                if (kode.isNotEmpty() && nama.isNotEmpty()) {
+                                    parsedRaw.add(kode to nama)
+                                    codeToName[kode] = nama
+                                }
+                            }
                         }
-                        3 -> {
-                            val kabKode = kode.substringBeforeLast('.')
-                            val provKode = if (kabKode.contains('.')) kabKode.substringBeforeLast('.') else kabKode
-                            val kab = codeToName[kabKode].orEmpty()
-                            val prov = codeToName[provKode].orEmpty()
-                            listOf(nama, kab, prov).filter { it.isNotEmpty() }.joinToString(", ")
-                        }
-                        2 -> {
-                            val provKode = kode.substringBeforeLast('.')
-                            val prov = codeToName[provKode].orEmpty()
-                            listOf(nama, prov).filter { it.isNotEmpty() }.joinToString(", ")
-                        }
-                        else -> nama
                     }
 
-                    entities.add(
-                        WilayahEntity(
-                            kode = kode,
-                            nama = nama,
-                            level = level,
-                            parentKode = parentKode,
-                            namaLengkap = namaLengkap
-                        )
-                    )
+                    if (parsedRaw.isNotEmpty()) {
+                        wilayahDao.deleteAll()
+                    }
 
-                    if (entities.size >= 500) {
+                    val total = parsedRaw.size.coerceAtLeast(1)
+                    val entities = ArrayList<WilayahEntity>(2000)
+
+                    for ((index, item) in parsedRaw.withIndex()) {
+                        val (kode, nama) = item
+                        val level = kode.count { it == '.' } + 1
+                        val parentKode = if (kode.contains('.')) kode.substringBeforeLast('.') else null
+
+                        val namaLengkap = when (level) {
+                            4 -> {
+                                val kecKode = kode.substringBeforeLast('.')
+                                val kabKode = if (kecKode.contains('.')) kecKode.substringBeforeLast('.') else ""
+                                val provKode = if (kabKode.contains('.')) kabKode.substringBeforeLast('.') else kabKode
+                                val kec = codeToName[kecKode].orEmpty()
+                                val kab = codeToName[kabKode].orEmpty()
+                                val prov = codeToName[provKode].orEmpty()
+                                listOf(nama, kec, kab, prov).filter { it.isNotEmpty() }.joinToString(", ")
+                            }
+                            3 -> {
+                                val kabKode = kode.substringBeforeLast('.')
+                                val provKode = if (kabKode.contains('.')) kabKode.substringBeforeLast('.') else kabKode
+                                val kab = codeToName[kabKode].orEmpty()
+                                val prov = codeToName[provKode].orEmpty()
+                                listOf(nama, kab, prov).filter { it.isNotEmpty() }.joinToString(", ")
+                            }
+                            2 -> {
+                                val provKode = kode.substringBeforeLast('.')
+                                val prov = codeToName[provKode].orEmpty()
+                                listOf(nama, prov).filter { it.isNotEmpty() }.joinToString(", ")
+                            }
+                            else -> nama
+                        }
+
+                        entities.add(
+                            WilayahEntity(
+                                kode = kode,
+                                nama = nama,
+                                level = level,
+                                parentKode = parentKode,
+                                namaLengkap = namaLengkap
+                            )
+                        )
+
+                        if (entities.size >= 2000) {
+                            wilayahDao.insertAll(entities)
+                            entities.clear()
+                            onProgress?.invoke((index + 1).toFloat() / total.toFloat())
+                        }
+                    }
+
+                    if (entities.isNotEmpty()) {
                         wilayahDao.insertAll(entities)
                         entities.clear()
-                        onProgress?.invoke((index + 1).toFloat() / total.toFloat())
                     }
-                }
 
-                if (entities.isNotEmpty()) {
-                    wilayahDao.insertAll(entities)
-                    entities.clear()
+                    if (parsedRaw.size >= 1000) {
+                        seedPrefs.edit().putInt(KEY_SEED_VERSION, CURRENT_SEED_VERSION).apply()
+                    }
+                    onProgress?.invoke(1f)
+                } catch (_: Exception) {
+                    if (count == 0) {
+                        wilayahDao.insertAll(SAMPLE_WILAYAH_ENTITIES)
+                    }
+                    onProgress?.invoke(1f)
                 }
-
-                onProgress?.invoke(1f)
-            } catch (_: Exception) {
-                // If CSV fails to load or does not exist, insert the 10 built-in sample regions
-                wilayahDao.insertAll(SAMPLE_WILAYAH_ENTITIES)
-                onProgress?.invoke(1f)
             }
         }
     }

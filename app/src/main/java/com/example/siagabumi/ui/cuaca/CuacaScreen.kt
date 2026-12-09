@@ -13,8 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.siagabumi.R
 import com.example.siagabumi.domain.model.CuacaDetail
 import com.example.siagabumi.domain.model.UiState
 import com.example.siagabumi.ui.components.BmkgAttributionFooter
@@ -32,6 +34,7 @@ fun CuacaScreen(
     viewModel: CuacaViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
 
     when (val state = uiState) {
         is UiState.Loading -> {
@@ -41,6 +44,8 @@ fun CuacaScreen(
             ErrorView(
                 message = state.message,
                 onRetry = { viewModel.refresh() },
+                secondaryActionLabel = stringResource(R.string.dashboard_btn_change_location),
+                onSecondaryAction = onNavigateToSearchWilayah,
                 modifier = modifier
             )
         }
@@ -48,6 +53,7 @@ fun CuacaScreen(
             CuacaContent(
                 cuacaDetail = state.data,
                 isFromCache = state.isFromCache,
+                isRefreshing = isRefreshing,
                 lastUpdated = state.lastUpdated,
                 onRefresh = { viewModel.refresh() },
                 onChangeLocation = onNavigateToSearchWilayah,
@@ -62,6 +68,7 @@ fun CuacaScreen(
 fun CuacaContent(
     cuacaDetail: CuacaDetail,
     isFromCache: Boolean,
+    isRefreshing: Boolean,
     lastUpdated: String?,
     onRefresh: () -> Unit,
     onChangeLocation: () -> Unit,
@@ -70,7 +77,7 @@ fun CuacaContent(
     val pullToRefreshState = rememberPullToRefreshState()
 
     PullToRefreshBox(
-        isRefreshing = false,
+        isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         state = pullToRefreshState,
         modifier = modifier.fillMaxSize()

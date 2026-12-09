@@ -129,6 +129,24 @@ class CuacaViewModelTest {
 
         val state = viewModel.uiState.value
         assertTrue(state is UiState.Error)
+        assertEquals("Network error", (state as UiState.Error).message)
+    }
+
+    @Test
+    fun loadCuaca_successWithEmptyData_emitsErrorInsteadOfStuckLoading() = runTest {
+        val cuacaRepo = FakeCuacaRepository()
+        val wilayahRepo = FakeWilayahRepository()
+
+        val savedStateHandle = SavedStateHandle(mapOf("adm4" to "31.71.03.1001"))
+        val viewModel = CuacaViewModel(savedStateHandle, cuacaRepo, wilayahRepo)
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertTrue(state is UiState.Error)
     }
 
     private class FakeUserPreferencesRepo : com.example.siagabumi.domain.repository.UserPreferencesRepository {

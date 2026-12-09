@@ -33,20 +33,20 @@ class WilayahSearchViewModel @Inject constructor(
 ) : ViewModel() {
 
     val popularWilayahList: List<Wilayah> = listOf(
-        Wilayah("31.71.03.1001", "Kemayoran", 4, "31.71.03", "Kemayoran, Jakarta Pusat, DKI Jakarta"),
-        Wilayah("31.74.04.1001", "Kebayoran Baru", 4, "31.74.04", "Kebayoran Baru, Jakarta Selatan, DKI Jakarta"),
-        Wilayah("32.73.01.1001", "Bandung", 4, "32.73.01", "Sukasari, Kota Bandung, Jawa Barat"),
-        Wilayah("32.76.01.1001", "Depok", 4, "32.76.01", "Pancoran Mas, Kota Depok, Jawa Barat"),
-        Wilayah("32.75.01.1001", "Bekasi", 4, "32.75.01", "Bekasi Timur, Kota Bekasi, Jawa Barat"),
-        Wilayah("32.71.01.1001", "Bogor", 4, "32.71.01", "Bogor Tengah, Kota Bogor, Jawa Barat"),
-        Wilayah("35.78.01.1001", "Surabaya", 4, "35.78.01", "Genteng, Kota Surabaya, Jawa Timur"),
-        Wilayah("33.74.01.1001", "Semarang", 4, "33.74.01", "Semarang Tengah, Kota Semarang, Jawa Tengah"),
-        Wilayah("34.71.01.1001", "Yogyakarta", 4, "34.71.01", "Danurejan, Kota Yogyakarta, D.I. Yogyakarta"),
-        Wilayah("51.71.01.1001", "Denpasar", 4, "51.71.01", "Denpasar Barat, Kota Denpasar, Bali"),
-        Wilayah("12.71.01.1001", "Medan", 4, "12.71.01", "Medan Kota, Kota Medan, Sumatera Utara"),
-        Wilayah("73.71.01.1001", "Makassar", 4, "73.71.01", "Ujung Pandang, Kota Makassar, Sulawesi Selatan"),
-        Wilayah("16.71.01.1001", "Palembang", 4, "16.71.01", "Ilir Barat I, Kota Palembang, Sumatera Selatan"),
-        Wilayah("64.71.01.1001", "Balikpapan", 4, "64.71.01", "Balikpapan Kota, Kota Balikpapan, Kalimantan Timur")
+        Wilayah("31.71.03.1001", "Kemayoran", 4, "31.71.03", "Kemayoran, Kemayoran, Kota Adm. Jakarta Pusat, DKI Jakarta"),
+        Wilayah("31.74.07.1001", "Kebayoran Baru", 4, "31.74.07", "Melawai, Kebayoran Baru, Kota Adm. Jakarta Selatan, DKI Jakarta"),
+        Wilayah("32.73.01.1001", "Bandung", 4, "32.73.01", "Sukarasa, Sukasari, Kota Bandung, Jawa Barat"),
+        Wilayah("32.76.01.1006", "Depok", 4, "32.76.01", "Depok, Pancoran Mas, Kota Depok, Jawa Barat"),
+        Wilayah("32.75.01.1001", "Bekasi", 4, "32.75.01", "Bekasijaya, Bekasi Timur, Kota Bekasi, Jawa Barat"),
+        Wilayah("32.71.01.1001", "Bogor", 4, "32.71.01", "Batu Tulis, Bogor Selatan, Kota Bogor, Jawa Barat"),
+        Wilayah("35.78.07.1001", "Surabaya", 4, "35.78.07", "Embong Kaliasin, Genteng, Kota Surabaya, Jawa Timur"),
+        Wilayah("33.74.01.1001", "Semarang", 4, "33.74.01", "Miroto, Semarang Tengah, Kota Semarang, Jawa Tengah"),
+        Wilayah("34.71.04.1001", "Yogyakarta", 4, "34.71.04", "Suryatmajan, Danurejan, Kota Yogyakarta, Daerah Istimewa Yogyakarta"),
+        Wilayah("51.71.03.1005", "Denpasar", 4, "51.71.03", "Dauh Puri, Denpasar Barat, Kota Denpasar, Bali"),
+        Wilayah("12.71.01.1001", "Medan", 4, "12.71.01", "Pasar Baru, Medan Kota, Kota Medan, Sumatera Utara"),
+        Wilayah("73.71.04.1001", "Makassar", 4, "73.71.04", "Maloku, Ujung Pandang, Kota Makassar, Sulawesi Selatan"),
+        Wilayah("16.71.01.1001", "Palembang", 4, "16.71.01", "Tiga-puluh-lima Ilir, Ilir Barat II, Kota Palembang, Sumatera Selatan"),
+        Wilayah("64.71.05.1006", "Balikpapan", 4, "64.71.05", "Gunung Bahagia, Balikpapan Selatan, Kota Balikpapan, Kalimantan Timur")
     )
 
     private val _searchQuery = MutableStateFlow("")

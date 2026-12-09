@@ -19,6 +19,9 @@ interface WilayahDao {
     @Query("SELECT * FROM wilayah WHERE (kode = :kode OR kode LIKE :kode || '.%') AND level = 4 LIMIT 1")
     suspend fun findLevel4Wilayah(kode: String): WilayahEntity?
 
+    @Query("SELECT kode FROM wilayah WHERE kode LIKE :prefix || '.%' AND level = 4 AND kode != :excludeKode ORDER BY kode ASC LIMIT :limit")
+    suspend fun findAlternativeLevel4Codes(prefix: String, excludeKode: String, limit: Int = 5): List<String>
+
     @Query("SELECT * FROM wilayah WHERE level = 4 AND (nama LIKE '%' || :name || '%' OR namaLengkap LIKE '%' || :name || '%') LIMIT 1")
     suspend fun findFirstLevel4ByName(name: String): WilayahEntity?
 
@@ -27,4 +30,7 @@ interface WilayahDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(list: List<WilayahEntity>)
+
+    @Query("DELETE FROM wilayah")
+    suspend fun deleteAll()
 }

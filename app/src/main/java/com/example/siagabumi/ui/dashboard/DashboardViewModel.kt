@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -107,6 +106,7 @@ class DashboardViewModel @Inject constructor(
             try {
                 val result = helper.getCurrentLocation()
                 if (result != null) {
+                    val prevAdm4 = userPreferencesRepository.getPreferencesSync().userAdm4
                     val resolved = wilayahRepository.resolveGpsToAdm4(result)
                     val adm4 = resolved?.kode ?: "31.71.03.1001"
                     userPreferencesRepository.setUserLocation(
@@ -116,7 +116,7 @@ class DashboardViewModel @Inject constructor(
                         adm4 = adm4,
                         isGps = true
                     )
-                    cuacaRepository.refreshCuaca(adm4, force = true)
+                    cuacaRepository.refreshCuaca(adm4, force = prevAdm4 != adm4)
                 }
                 onResult?.invoke(result)
             } finally {
@@ -265,14 +265,6 @@ class DashboardViewModel @Inject constructor(
             val prefs = userPreferencesRepository.getPreferencesSync()
             val activeAdm4 = if (prefs.userAdm4.isNotBlank()) prefs.userAdm4 else WilayahRepositoryImpl.DEFAULT_WILAYAH.kode
             val r2 = cuacaRepository.refreshCuaca(activeAdm4, force = false)
-            try {
-                val favList = cuacaRepository.getAllFavorit().first()
-                favList.forEach { fav ->
-                    if (fav.kode != activeAdm4) {
-                        cuacaRepository.refreshCuaca(fav.kode, force = false)
-                    }
-                }
-            } catch (_: Exception) {}
             _isRefreshing.value = false
             _networkError.value = r1.isFailure && r2.isFailure
         }
@@ -285,14 +277,6 @@ class DashboardViewModel @Inject constructor(
             val prefs = userPreferencesRepository.getPreferencesSync()
             val activeAdm4 = if (prefs.userAdm4.isNotBlank()) prefs.userAdm4 else WilayahRepositoryImpl.DEFAULT_WILAYAH.kode
             val r2 = cuacaRepository.refreshCuaca(activeAdm4, force = true)
-            try {
-                val favList = cuacaRepository.getAllFavorit().first()
-                favList.forEach { fav ->
-                    if (fav.kode != activeAdm4) {
-                        cuacaRepository.refreshCuaca(fav.kode, force = true)
-                    }
-                }
-            } catch (_: Exception) {}
             _isRefreshing.value = false
             _networkError.value = r1.isFailure && r2.isFailure
         }

@@ -14,12 +14,15 @@ import com.example.siagabumi.domain.repository.UserPreferencesRepository
 import com.example.siagabumi.domain.repository.WilayahRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -54,7 +57,10 @@ class CuacaViewModel @Inject constructor(
     val uiState: StateFlow<UiState<CuacaDetail>> = _uiState.asStateFlow()
 
     private val _isRefreshing = MutableStateFlow(true)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
     private val _networkError = MutableStateFlow(false)
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    private var refreshJob: Job? = null
 
     init {
         loadData()
@@ -65,19 +71,19 @@ class CuacaViewModel @Inject constructor(
         viewModelScope.launch {
             wilayahRepository.ensureWilayahDataSeeded()
             if (userPreferencesRepository != null) {
-                userPreferencesRepository.getUserPreferences().collect { prefs ->
-                    val adm4 = if (navAdm4 != null && _currentAdm4.value == navAdm4) {
-                        navAdm4
-                    } else {
-                        prefs.userAdm4.ifBlank { WilayahRepositoryImpl.DEFAULT_WILAYAH.kode }
+                userPreferencesRepository.getUserPreferences()
+                    .map { prefs ->
+                        if (navAdm4 != null && _currentAdm4.value == navAdm4) {
+                            navAdm4
+                        } else {
+                            prefs.userAdm4.ifBlank { WilayahRepositoryImpl.DEFAULT_WILAYAH.kode }
+                        }
                     }
-                    if (_currentAdm4.value != adm4) {
+                    .distinctUntilChanged()
+                    .collect { adm4 ->
                         _currentAdm4.value = adm4
                         refreshCuaca(adm4, force = false)
-                    } else {
-                        refreshCuaca(adm4, force = false)
                     }
-                }
             } else {
                 val initial = _currentAdm4.value
                 val resolved = if (initial == null) {
@@ -102,8 +108,17 @@ class CuacaViewModel @Inject constructor(
                         cuacaRepository.getCacheLastUpdated(adm4),
                         cuacaRepository.isFavorit(adm4),
                         _isRefreshing,
-                        _networkError
-                    ) { list, lastUpdatedMillis, isFav, refreshing, networkErr ->
+                        _networkError,
+                        _errorMessage
+                    ) { values ->
+                        @Suppress("UNCHECKED_CAST")
+                        val list = values[0] as List<PrakiraanCuaca>
+                        val lastUpdatedMillis = values[1] as Long?
+                        val isFav = values[2] as Boolean
+                        val refreshing = values[3] as Boolean
+                        val networkErr = values[4] as Boolean
+                        val errorMsg = values[5] as String?
+
                         val currentPrefs = userPreferencesRepository?.getPreferencesSync()
                         val wilayah = if (currentPrefs != null && currentPrefs.userAdm4 == adm4 && currentPrefs.userLocationName.isNotBlank() && currentPrefs.userLocationName != "Jakarta / Nasional") {
                             Wilayah(
@@ -119,8 +134,11 @@ class CuacaViewModel @Inject constructor(
                         }
 
                         if (list.isEmpty()) {
-                            if (networkErr && !refreshing) {
-                                UiState.Error("Gagal mengambil prakiraan cuaca dari BMKG. Periksa koneksi internet.")
+                            if (!refreshing) {
+                                UiState.Error(
+                                    errorMsg
+                                        ?: "Gagal mengambil prakiraan cuaca dari BMKG. Periksa koneksi internet."
+                                )
                             } else {
                                 UiState.Loading
                             }
@@ -177,20 +195,34 @@ class CuacaViewModel @Inject constructor(
                 isGps = false
             )
             _currentAdm4.value = resolved
+            refreshCuaca(resolved, force = true)
         }
     }
 
     fun refresh() {
-        val adm4 = _currentAdm4.value ?: return
-        refreshCuaca(adm4, force = true)
+        val current = _currentAdm4.value
+        if (current != null) {
+            refreshCuaca(current, force = true)
+        } else {
+            viewModelScope.launch {
+                val prefAdm4 = userPreferencesRepository?.getPreferencesSync()?.userAdm4
+                    ?.ifBlank { WilayahRepositoryImpl.DEFAULT_WILAYAH.kode }
+                    ?: WilayahRepositoryImpl.DEFAULT_WILAYAH.kode
+                _currentAdm4.value = prefAdm4
+                refreshCuaca(prefAdm4, force = true)
+            }
+        }
     }
 
     private fun refreshCuaca(adm4: String, force: Boolean) {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _isRefreshing.value = true
+            _errorMessage.value = null
             val result = cuacaRepository.refreshCuaca(adm4, force = force)
-            _isRefreshing.value = false
             _networkError.value = result.isFailure
+            _errorMessage.value = result.exceptionOrNull()?.message
+            _isRefreshing.value = false
         }
     }
 
